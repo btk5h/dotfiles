@@ -32,6 +32,8 @@ if not set -q tide_config_applied; and type -q tide
     set -U tide_config_applied 1
 end
 {{ if eq .profile "personal" }}
+set -gx NODE_USE_SYSTEM_CA 1
+
 # mise: Homebrew's vendor conf.d auto-activates mise *before* this file runs, so it
 # snapshots PATH before brew shellenv has put Homebrew first, then re-applies that
 # stale order on every prompt. Disable that early activation and activate here,
