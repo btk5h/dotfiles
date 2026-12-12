@@ -36,7 +36,6 @@ packages:
     common:
       - 1password
       - 1password-cli
-      - bartender
       - cleanshot
       - docker-desktop
       - firefox
@@ -54,4 +53,5 @@ packages:
       - steam
       - tailscale-app
     work:
+      - bartender
       - zed
