@@ -4,6 +4,7 @@ packages:
       - hashicorp/tap
     personal:
       - fluxcd/tap
+      - openai/tools
     work: []
   formulae:
     common:
@@ -26,6 +27,7 @@ packages:
       - kopia
       - mise
       - mole
+      - openai/tools/tart
       - talosctl
       - velero
     work:
@@ -36,7 +38,6 @@ packages:
       - 1password-cli
       - bartender
       - cleanshot
-      - cmux
       - docker-desktop
       - firefox
       - font-jetbrains-mono-nerd-font
