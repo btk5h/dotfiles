@@ -3,13 +3,7 @@
 # Read JSON input from stdin
 read -lz input
 
-# Extract values from JSON
-set -l json_values (echo $input | jq -r '[.workspace.current_dir, .model.display_name, .context_window.used_percentage // "", .rate_limits.five_hour.used_percentage // "", (.cost.total_cost_usd // 0 | tostring)] | @tsv')
-set -l cwd (echo $json_values | cut -f1)
-set -l model (echo $json_values | cut -f2)
-set -l ctx_pct (echo $json_values | cut -f3)
-set -l quota_pct (echo $json_values | cut -f4)
-set -l session_cost (echo $json_values | cut -f5)
+set -l cwd (echo $input | jq -r '.workspace.current_dir')
 
 # Color codes
 # tide_git_color_branch: 5FD700 (RGB: 95, 215, 0)
@@ -17,7 +11,6 @@ set -l COLOR_BRANCH '\033[38;2;95;215;0m'
 set -l COLOR_ANCHOR_BOLD '\033[1;38;2;0;175;255m'
 set -l COLOR_DIR '\033[38;2;0;135;175m'
 set -l COLOR_RESET '\033[0m'
-set -l COLOR_CLAUDE '\033[38;2;217;119;6m'
 
 # JJ colors matching tide's _tide_item_vcs (tide_jj_bg_color = normal)
 set -l JJ_COLOR '\033[38;2;95;215;0m'  # tide_jj_color 5FD700 — parens
@@ -300,145 +293,5 @@ else
     end
 end
 
-# Format model string with Claude Code orange ✻
-set -l model_str "$COLOR_CLAUDE✻$COLOR_RESET $model"
-
-# Format session cost string
-set -l cost_str ""
-if test -n "$session_cost"; and test "$session_cost" != "0"
-    set -l formatted_cost (printf '$%.2f' $session_cost)
-    set cost_str "   \033[38;2;218;165;32m$formatted_cost\033[0m"
-end
-
-# Function to get color for usage percentage
-function get_usage_color -a pct
-    # Color gradient based on usage level:
-    # 0-30%: Green (RGB: 0, 200, 0)
-    # 30-50%: Yellow-green transition
-    # 50-70%: Yellow to Orange transition
-    # 70-90%: Orange to Red transition
-    # 90-100%: Red (RGB: 220, 0, 0)
-
-    if test $pct -le 30
-        # Green
-        echo "0;200;0"
-    else if test $pct -le 50
-        # Green to Yellow (add red component)
-        set -l progress (math -s0 "($pct - 30) * 100 / 20")
-        set -l red (math -s0 "$progress * 200 / 100")
-        echo "$red;200;0"
-    else if test $pct -le 70
-        # Yellow to Orange (reduce green)
-        set -l progress (math -s0 "($pct - 50) * 100 / 20")
-        set -l green (math -s0 "200 - $progress * 50 / 100")
-        echo "200;$green;0"
-    else if test $pct -le 90
-        # Orange to Red (reduce green to 0)
-        set -l progress (math -s0 "($pct - 70) * 100 / 20")
-        set -l green (math -s0 "150 - $progress * 150 / 100")
-        echo "220;$green;0"
-    else
-        # Red
-        echo "220;0;0"
-    end
-end
-
-# Build context usage string with color-graded progress bar
-set -l ctx ""
-if test -n "$ctx_pct"
-    set -l pct (math -s0 $ctx_pct)
-
-    # Calculate progress across 5 characters using eighths blocks
-    # Total eighths: 5 characters × 8 eighths = 40 eighths
-    set -l total_eighths 40
-    set -l filled_eighths (math -s0 "$pct * $total_eighths / 100")
-
-    # Calculate full blocks and remainder eighths
-    set -l full_blocks (math -s0 "$filled_eighths / 8")
-    set -l remainder (math -s0 "$filled_eighths % 8")
-    set -l empty_blocks (math -s0 "5 - $full_blocks - "(test $remainder -gt 0; and echo 1; or echo 0))
-
-    # Get color for current usage level
-    set -l usage_color (get_usage_color $pct)
-
-    # Build progress bar
-    # Set both foreground AND background to the same color for solid blocks
-    set -l bar (printf '\033[38;2;%s;48;2;%sm' $usage_color $usage_color)
-
-    # Add full blocks
-    test $full_blocks -gt 0; and set bar "$bar"(string repeat -n $full_blocks '█')
-
-    # Add partial block (eighths): fg = usage color, bg = empty-track gray so the eighths glyph is visible
-    if test $remainder -gt 0
-        set bar "$bar"(printf '\033[38;2;%s;48;2;80;80;80m' $usage_color)
-        switch $remainder
-            case 1; set bar "$bar▏"
-            case 2; set bar "$bar▎"
-            case 3; set bar "$bar▍"
-            case 4; set bar "$bar▌"
-            case 5; set bar "$bar▋"
-            case 6; set bar "$bar▊"
-            case 7; set bar "$bar▉"
-        end
-    end
-
-    # Add empty blocks with gray color
-    if test $empty_blocks -gt 0
-        set bar "$bar"(printf '\033[38;2;80;80;80;48;2;80;80;80m')(string repeat -n $empty_blocks '░')
-    end
-
-    set bar "$bar"(printf '\033[0m')  # Reset colors (concat, not list-append, to avoid stray joining space)
-
-    set ctx "  \uf472 $pct% $bar"
-end
-
-# Build quota usage string with golden progress bar (no gradient)
-set -l quota ""
-if test -n "$quota_pct"
-    set -l pct (math -s0 $quota_pct)
-
-    # Golden color: RGB(218, 165, 32)
-    set -l GOLD "218;165;32"
-
-    # Calculate progress across 5 characters using eighths blocks
-    # Total eighths: 5 characters × 8 eighths = 40 eighths
-    set -l total_eighths 40
-    set -l filled_eighths (math -s0 "$pct * $total_eighths / 100")
-
-    # Calculate full blocks and remainder eighths
-    set -l full_blocks (math -s0 "$filled_eighths / 8")
-    set -l remainder (math -s0 "$filled_eighths % 8")
-    set -l empty_blocks (math -s0 "5 - $full_blocks - "(test $remainder -gt 0; and echo 1; or echo 0))
-
-    # Build progress bar with solid golden color
-    set -l bar (printf '\033[38;2;%s;48;2;%sm' $GOLD $GOLD)
-
-    # Add full blocks
-    test $full_blocks -gt 0; and set bar "$bar"(string repeat -n $full_blocks '█')
-
-    # Add partial block: fg = gold, bg = empty-track gray
-    if test $remainder -gt 0
-        set bar "$bar"(printf '\033[38;2;%s;48;2;80;80;80m' $GOLD)
-        switch $remainder
-            case 1; set bar "$bar▏"
-            case 2; set bar "$bar▎"
-            case 3; set bar "$bar▍"
-            case 4; set bar "$bar▌"
-            case 5; set bar "$bar▋"
-            case 6; set bar "$bar▊"
-            case 7; set bar "$bar▉"
-        end
-    end
-
-    # Add empty blocks with gray color
-    if test $empty_blocks -gt 0
-        set bar "$bar"(printf '\033[38;2;80;80;80;48;2;80;80;80m')(string repeat -n $empty_blocks '░')
-    end
-
-    set bar "$bar"(printf '\033[0m')
-
-    set quota "  \uf4de $pct% $bar"
-end
-
-# Output final status line: line 1 = model + context + cost, line 2 = directory + branch
-printf "%b\n%b" $model_str$ctx$quota$cost_str $dir$git_branch
+# The statusline plugin draws the model, context, quota and cost row above this line.
+printf "%b" $dir$git_branch
